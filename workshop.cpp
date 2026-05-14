@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <climits>
 #include <cstdio>
-#include <cstdlib>
 #include <fstream>
 #include <sstream>
 
@@ -11,40 +10,55 @@ using std::string;
 using std::vector;
 using std::ifstream;
 using std::istringstream;
+using std::deque;
 
-void stripCR(string& s) {
-    if (!s.empty() && s.back() == '\r') s.pop_back();
+void stripCR(string& s)
+{
+    if (!s.empty() && s.back() == '\r')
+        s.pop_back();
 }
 
-void printErrorAndExit(const string& line) {
-    std::printf("%s\n", line.c_str());
-    std::exit(0);
+void printErrorAndExit(const string& line)
+{
+    std::fprintf(stderr, "Error in line: %s\n", line.c_str());
+    std::exit(EXIT_FAILURE);
 }
 
-int Workshop::chooseMachine() const {
-    int bestJ = 0;
-    long long bestWT = machines[0].waitTime;
-    for (int j = 1; j < N; j++) {
-        if (machines[j].waitTime < bestWT) {
-            bestWT = machines[j].waitTime;
-            bestJ = j;
+int Workshop::chooseMachine() const
+{
+    int best = 0;
+    long long bestWait = machines[0].waitTime;
+    for (int j = 1; j < N; ++j)
+        if (machines[j].waitTime < bestWait)
+        {
+            bestWait = machines[j].waitTime;
+            best = j;
         }
-    }
-    return bestJ;
+    return best;
 }
 
-void Workshop::load(const string& filename) {
+void Workshop::load(const string& filename)
+{
     ifstream in(filename);
-    if (!in.is_open()) {
+    if (!in.is_open())
+    {
         std::fprintf(stderr, "Cannot open file: %s\n", filename.c_str());
-        std::exit(1);
+        std::exit(EXIT_FAILURE);
     }
 
     string line;
+    auto read_non_empty_line = [&]() -> bool {
+        while (std::getline(in, line))
+        {
+            stripCR(line);
+            if (!line.empty())
+                return true;
+        }
+        return false;
+    };
 
-    if (!std::getline(in, line)) 
+    if (!read_non_empty_line())
         printErrorAndExit("");
-    stripCR(line);
     {
         istringstream iss(line);
         long long a, b;
@@ -53,20 +67,22 @@ void Workshop::load(const string& filename) {
             printErrorAndExit(line);
         if (iss >> extra)
             printErrorAndExit(line);
-        if (a < 1 || a > 100 || b < 1 || b > 100) 
+        if (a < 1 || a > 100 || b < 1 || b > 100)
             printErrorAndExit(line);
-        M = (int)a;
-        N = (int)b;
+        M = static_cast<int>(a);
+        N = static_cast<int>(b);
     }
 
-    if (M >= 2) {
+    if (M >= 2)
+    {
         T.assign(M - 1, vector<long long>(N));
-        for (int i = 0; i < M - 1; i++) {
-            if (!std::getline(in, line))
+        for (int i = 0; i < M - 1; ++i)
+        {
+            if (!read_non_empty_line())
                 printErrorAndExit("");
-            stripCR(line);
             istringstream iss(line);
-            for (int j = 0; j < N; j++) {
+            for (int j = 0; j < N; ++j)
+            {
                 long long t;
                 if (!(iss >> t))
                     printErrorAndExit(line);
@@ -75,120 +91,142 @@ void Workshop::load(const string& filename) {
                 T[i][j] = t;
             }
             string extra;
-            if (iss >> extra) printErrorAndExit(line);
+            if (iss >> extra)
+                printErrorAndExit(line);
         }
     }
 
     machines.assign(N, Machine());
     int idx = 0;
-    for (int j = 0; j < N; j++) {
-        if (!std::getline(in, line)) printErrorAndExit("");
-        stripCR(line);
+    for (int j = 0; j < N; ++j)
+    {
+        if (!read_non_empty_line())
+            printErrorAndExit("");
         istringstream iss(line);
         long long q;
-        if (!(iss >> q)) printErrorAndExit(line);
-        if (q < 0)       printErrorAndExit(line);
-        for (long long p = 0; p < q; p++) {
+        if (!(iss >> q))
+            printErrorAndExit(line);
+        if (q < 0)
+            printErrorAndExit(line);
+        for (long long p = 0; p < q; ++p)
+        {
             long long a;
             if (!(iss >> a))
                 printErrorAndExit(line);
             if (M < 2 || a < 0 || a > M - 2)
                 printErrorAndExit(line);
             int k = idx++;
-            itemType.push_back((int)a);
+            itemType.push_back(static_cast<int>(a));
             machines[j].queue.push_back(k);
             machines[j].waitTime += T[a][j];
         }
         string extra;
-        if (iss >> extra) printErrorAndExit(line);
+        if (iss >> extra)
+            printErrorAndExit(line);
     }
 
     S = idx;
 }
 
-void Workshop::run() {
-    if (S == 0) {
+void Workshop::run()
+{
+    if (S == 0)
+    {
         std::printf("stop 0\n");
         return;
     }
 
-    long long t = 0;
-    bool firstIter = true;
+    long long currentTime = 0;
+    bool firstIteration = true;
 
-    while (readyCount < S) {
-        if (!firstIter) {
-            long long nextT = LLONG_MAX;
-            for (int j = 0; j < N; j++) {
-                if (machines[j].currentItem != -1) {
-                    nextT = std::min(nextT, machines[j].finishTime);
-                }
-            }
-            if (nextT == LLONG_MAX) break;
-            t = nextT;
+    while (readyCount < S)
+    {
+        if (!firstIteration)
+        {
+            long long nextTime = LLONG_MAX;
+            for (int j = 0; j < N; ++j)
+                if (machines[j].currentItem != -1)
+                    nextTime = std::min(nextTime, machines[j].finishTime);
+            if (nextTime == LLONG_MAX)
+                break;
+            currentTime = nextTime;
         }
-        firstIter = false;
+        firstIteration = false;
 
-        vector<string> finishMsgs, startMsgs, waitMsgs, readyMsgs;
-
+        vector<string> finishMessages, startMessages, waitMessages, readyMessages;
         bool progress = true;
-        while (progress) {
+
+        while (progress)
+        {
             progress = false;
 
-            for (int j = 0; j < N; j++) {
-                if (machines[j].currentItem != -1 && machines[j].finishTime == t) {
+            for (int j = 0; j < N; ++j)
+            {
+                if (machines[j].currentItem != -1 && machines[j].finishTime == currentTime)
+                {
                     int k = machines[j].currentItem;
-                    int i = itemType[k];
+                    int stage = itemType[k];
 
                     char buf[256];
-                    std::snprintf(buf, sizeof(buf), "finish %lld %d %d %d", t, k, i, j);
-                    finishMsgs.push_back(buf);
+                    std::snprintf(buf, sizeof(buf), "finish %lld %d %d %d",
+                                  currentTime, k, stage, j);
+                    finishMessages.push_back(buf);
 
                     machines[j].currentItem = -1;
-                    machines[j].finishTime  = -1;
+                    machines[j].finishTime = -1;
 
-                    if (i == M - 2) {
+                    if (stage == M - 2)
+                    {
                         itemType[k] = M - 1;
-                        readyCount++;
-                        std::snprintf(buf, sizeof(buf), "ready %lld %d %d", t, k, j);
-                        readyMsgs.push_back(buf);
-                    } else {
-                        itemType[k] = i + 1;
-                        int jStar = chooseMachine();
-                        int p = (int)machines[jStar].queue.size();
-                        machines[jStar].queue.push_back(k);
-                        machines[jStar].waitTime += T[i + 1][jStar];
-                        std::snprintf(buf, sizeof(buf), "wait %lld %d %d %d %d",
-                                      t, k, i + 1, jStar, p);
-                        waitMsgs.push_back(buf);
+                        ++readyCount;
+                        std::snprintf(buf, sizeof(buf), "ready %lld %d %d",
+                                      currentTime, k, j);
+                        readyMessages.push_back(buf);
                     }
-
+                    else
+                    {
+                        itemType[k] = stage + 1;
+                        int bestMachine = chooseMachine();
+                        int pos = static_cast<int>(machines[bestMachine].queue.size());
+                        machines[bestMachine].queue.push_back(k);
+                        machines[bestMachine].waitTime += T[stage + 1][bestMachine];
+                        std::snprintf(buf, sizeof(buf), "wait %lld %d %d %d %d",
+                                      currentTime, k, stage + 1, bestMachine, pos);
+                        waitMessages.push_back(buf);
+                    }
                     progress = true;
                 }
             }
 
-            for (int j = 0; j < N; j++) {
-                if (machines[j].currentItem == -1 && !machines[j].queue.empty()) {
+            for (int j = 0; j < N; ++j)
+            {
+                if (machines[j].currentItem == -1 && !machines[j].queue.empty())
+                {
                     int k = machines[j].queue.front();
                     machines[j].queue.pop_front();
-                    int type = itemType[k];
-                    machines[j].waitTime -= T[type][j];
+                    int stage = itemType[k];
+                    machines[j].waitTime -= T[stage][j];
                     machines[j].currentItem = k;
-                    machines[j].finishTime  = t + T[type][j];
+                    machines[j].finishTime = currentTime + T[stage][j];
 
                     char buf[256];
-                    std::snprintf(buf, sizeof(buf), "start %lld %d %d %d", t, k, type, j);
-                    startMsgs.push_back(buf);
-
+                    std::snprintf(buf, sizeof(buf), "start %lld %d %d %d",
+                                  currentTime, k, stage, j);
+                    startMessages.push_back(buf);
                     progress = true;
                 }
             }
         }
 
-        for (const auto& s : finishMsgs) std::printf("%s\n", s.c_str());
-        for (const auto& s : startMsgs)  std::printf("%s\n", s.c_str());
-        for (const auto& s : waitMsgs)   std::printf("%s\n", s.c_str());
-        for (const auto& s : readyMsgs)  std::printf("%s\n", s.c_str());
+        for (const auto& msg : finishMessages)
+            std::printf("%s\n", msg.c_str());
+        for (const auto& msg : startMessages)
+            std::printf("%s\n", msg.c_str());
+        for (const auto& msg : waitMessages)
+            std::printf("%s\n", msg.c_str());
+        for (const auto& msg : readyMessages)
+            std::printf("%s\n", msg.c_str());
     }
 
-    std::printf("stop %lld\n", t);
+    std::printf("stop %lld\n", currentTime);
 }
